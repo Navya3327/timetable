@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>AI-Style Smart Classroom Timetable Scheduler (Preview)</title>
+<style>
+  :root{
+    --bg1:#0ea5e9; --bg2:#7c3aed; --card:#ffffff;
+    --muted:#6b7280; --accent:#10b981;
+  }
+  *{box-sizing:border-box;font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;}
+  body{margin:0;background:linear-gradient(135deg,var(--bg1),var(--bg2));min-height:100vh;color:#111;}
+  .app{max-width:1100px;margin:32px auto;padding:24px;}
+  header{display:flex;align-items:center;justify-content:space-between;color:#fff;margin-bottom:18px;}
+  h1{margin:0;font-size:1.6rem;letter-spacing:-0.5px}
+  .sub{opacity:.9}
+  .layout{display:grid;grid-template-columns:360px 1fr;gap:18px;}
+  .card{background:var(--card);border-radius:12px;padding:14px;box-shadow:0 6px 24px rgba(2,6,23,.16);}
+  .small{font-size:.9rem;color:var(--muted);}
+  label{display:block;margin-top:8px;font-weight:600;font-size:.9rem}
+  input[type=text], input[type=number], textarea, select{
+    width:100%;padding:9px;border-radius:8px;border:1px solid #e6e6e6;margin-top:6px;font-size:0.95rem;
+  }
+  textarea{min-height:80px;resize:vertical}
+  .row{display:flex;gap:8px;align-items:center}
+  .btn{display:inline-flex;align-items:center;gap:8px;padding:9px 12px;border-radius:10px;border:0;background:linear-gradient(90deg,#06b6d4,#7c3aed);color:#fff;font-weight:700;cursor:pointer;}
+  .btn.alt{background:#efefef;color:#111;font-weight:700}
+  .list{max-height:220px;overflow:auto;margin-top:10px}
+  .list-item{padding:8px;border-radius:8px;border:1px solid #f1f1f1;margin-bottom:8px;display:flex;justify-content:space-between;gap:8px;align-items:center}
+  .muted{color:var(--muted);font-size:.9rem}
+  .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .preview{padding:14px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .tt-card{border-radius:12px;padding:12px;border:1px solid #eee;background:linear-gradient(180deg,#fff,#fbfbff)}
+  table{width:100%;border-collapse:collapse}
+  th,td{padding:8px;border-bottom:1px solid #f3f3f3;text-align:left}
+  .chip{display:inline-block;padding:4px 8px;border-radius:999px;font-weight:600;color:#fff;font-size:.85rem}
+  .footer{margin-top:18px;color:#fff;font-size:.9rem;opacity:.9}
+  @media (max-width:900px){.layout{grid-template-columns:1fr;}.preview{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>AI-Style Smart Classroom Timetable Scheduler</h1>
+        <div class="sub small">Quick preview — enter data, generate optimized timetables, export results.</div>
+      </div>
+      <div>
+        <button id="export-all" class="btn">Export All JSON</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <!-- LEFT: Data input -->
+      <aside class="card">
+        <div class="small" style="margin-bottom:8px"><strong>Data Input</strong> — fill required fields then Save</div>
+
+        <!-- Classrooms -->
+        <label>Classroom name</label>
+        <div class="row">
+          <input id="room-name" type="text" placeholder="e.g., R101" />
+          <input id="room-cap" type="number" min="1" placeholder="Capacity" style="width:110px" />
+        </div>
+        <div class="row" style="margin-top:8px">
+          <select id="room-type" style="width:100%">
+            <option value="lecture">Lecture</option>
+            <option value="lab">Lab</option>
+          </select>
+          <button id="add-room" class="btn alt" style="padding:8px 10px">Add Room</button>
+        </div>
+        <div class="list" id="rooms-list" aria-live="polite"></div>
+
+        <hr style="margin:12px 0;border:none;border-top:1px dashed #eee">
+
+        <!-- Batches -->
+        <label>Batch name</label>
+        <div class="row">
+          <input id="batch-name" type="text" placeholder="e.g., B1 (CSE III)" />
+          <input id="batch-size" type="number" min="1" placeholder="Size" style="width:110px" />
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button id="add-batch" class="btn alt">Add Batch</button>
+        </div>
+        <div class="list" id="batches-list"></div>
+
+        <hr style="margin:12px 0;border:none;border-top:1px dashed #eee">
+
+        <!-- Subjects -->
+        <label>Subject (code - name)</label>
+        <div class="row">
+          <input id="subject-code" type="text" placeholder="MATH101" />
+          <input id="subject-name" type="text" placeholder="Mathematics" />
+        </div>
+        <label style="margin-top:8px">Classes per week</label>
+        <input id="subject-per-week" type="number" min="1" value="3" />
+        <div class="row" style="margin-top:8px">
+          <button id="add-subject" class="btn alt">Add Subject</button>
+        </div>
+        <div class="list" id="subjects-list"></div>
+
+        <hr style="margin:12px 0;border:none;border-top:1px dashed #eee">
+
+        <!-- Faculties -->
+        <label>Faculty name</label>
+        <input id="faculty-name" type="text" placeholder="Prof. A" />
+        <label style="margin-top:8px">Can teach (comma separated subject codes)</label>
+        <input id="faculty-subjects" type="text" placeholder="MATH101,CS101" />
+        <div class="row" style="margin-top:8px">
+          <input id="faculty-max" type="number" min="1" placeholder="Max/day" style="width:140px" />
+          <input id="faculty-leaves" type="number" min="0" placeholder="Avg leaves/month" style="width:160px" />
+          <button id="add-faculty" class="btn alt">Add Faculty</button>
+        </div>
+        <div class="list" id="faculties-list"></div>
+
+        <hr style="margin:12px 0;border:none;border-top:1px dashed #eee">
+
+        <!-- Slots -->
+        <label>Define slots (comma separated)</label>
+        <input id="slots-input" placeholder="Mon-9AM,Mon-11AM,Tue-9AM,Tue-11AM" />
+        <div class="row" style="margin-top:8px">
+          <button id="set-slots" class="btn alt">Set Slots</button>
+          <button id="load-sample" class="btn">Load Sample Data</button>
+        </div>
+        <div class="muted" style="margin-top:6px">Slots define the available timeslots across week. Keep them short (6-12 recommended).</div>
+
+        <hr style="margin:12px 0;border:none;border-top:1px dashed #eee">
+
+        <!-- Constraints -->
+        <label>Constraints (JSON)</label>
+        <textarea id="constraints-input" placeholder='{"maxClassesPerDay":6,"fixedSlots":[{"subject":"MATH101","slot":"Mon-9AM"}]}'></textarea>
+        <div class="actions">
+          <button id="save-data" class="btn">Save All to local</button>
+          <button id="import-json" class="btn alt">Import JSON</button>
+          <input id="file-input" type="file" accept="application/json" style="display:none" />
+        </div>
+
+      </aside>
+
+      <!-- RIGHT: Preview / Generate -->
+      <main>
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div>
+              <div class="small"><strong>Timetable Generator</strong></div>
+              <div class="muted">Click Generate to produce multiple optimized options. Use Compare and Export.</div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <select id="strategy" style="padding:8px;border-radius:8px">
+                <option value="greedy">Greedy (balanced)</option>
+                <option value="shuffle">Shuffled (diverse)</option>
+              </select>
+              <button id="generate" class="btn">Generate</button>
+            </div>
+          </div>
+
+          <div id="status" style="margin-top:12px"></div>
+        </div>
+
+        <div id="preview" class="preview" style="margin-top:14px"></div>
+
+        <div style="margin-top:10px;display:flex;gap:10px">
+          <button id="export-timetable" class="btn alt">Export Timetable JSON</button>
+          <button id="clear-storage" class="btn alt">Clear Saved Data</button>
+        </div>
+
+        <div class="footer">
+          This is a preview/POC — for production you would replace the generator with a proper CP-SAT / MIP solver or an AI-augmented optimizer and persist data to a secure backend.
+        </div>
+      </main>
+    </div>
+  </div>
+
+<script>
+/* ---------- Utilities ---------- */
+const el = id => document.getElementById(id);
+const uid = () => Math.random().toString(36).slice(2,9);
+const subjectColor = (s) => {
+  let h=0; for (let i=0;i<s.length;i++) h=(h<<5)-h+s.charCodeAt(i);
+  const palette = ["#60A5FA","#34D399","#FBBF24","#F472B6","#A78BFA","#F87171","#FB923C","#60A5FA"];
+  return palette[Math.abs(h)%palette.length];
+}
+
+/* ---------- State + helpers ---------- */
+const stateKey = "smart_tt_inputs_v1";
+let state = {
+  rooms: [], batches: [], subjects: [], faculties: [], slots: [], constraints: {}
+};
+
+function loadState(){
+  const raw = localStorage.getItem(stateKey);
+  if (raw) {
+    try { state = JSON.parse(raw); } catch(e){ console.warn("Invalid saved state"); }
+  }
+  refreshLists();
+}
+function saveState(toast=true){
+  localStorage.setItem(stateKey, JSON.stringify(state));
+  if (toast) alert("Saved to localStorage");
+  refreshLists();
+}
+
+/* ---------- Render lists ---------- */
+function refreshLists(){
+  // rooms
+  const rL = el("rooms-list"); rL.innerHTML = "";
+  state.rooms.forEach((r, i)=> {
+    const div = document.createElement("div"); div.className="list-item";
+    div.innerHTML = `<div><strong>${r.name}</strong> · ${r.type} · cap ${r.capacity}</div>
+      <div><button data-i="${i}" class="rm-room btn alt">Del</button></div>`;
+    rL.appendChild(div);
+  });
+  // batches
+  const bL = el("batches-list"); bL.innerHTML = "";
+  state.batches.forEach((b,i)=> {
+    const div=document.createElement("div"); div.className="list-item";
+    div.innerHTML = `<div><strong>${b.name}</strong> · size ${b.size}</div>
+      <div><button data-i="${i}" class="rm-batch btn alt">Del</button></div>`;
+    bL.appendChild(div);
+  });
+  // subjects
+  const sL = el("subjects-list"); sL.innerHTML = "";
+  state.subjects.forEach((s,i)=> {
+    const div=document.createElement("div"); div.className="list-item";
+    div.innerHTML = `<div><strong>${s.code}</strong> - ${s.name} · ${s.perWeek}/wk</div>
+      <div><button data-i="${i}" class="rm-subject btn alt">Del</button></div>`;
+    sL.appendChild(div);
+  });
+  // faculties
+  const fL = el("faculties-list"); fL.innerHTML = "";
+  state.faculties.forEach((f,i)=> {
+    const div=document.createElement("div"); div.className="list-item";
+    div.innerHTML = `<div><strong>${f.name}</strong> · subjects: ${f.subjects.join(", ") || "-"}</div>
+      <div><button data-i="${i}" class="rm-fac btn alt">Del</button></div>`;
+    fL.appendChild(div);
+  });
+  // slots (display)
+  // also show slots in status
+  el("status").innerHTML = `<div class="muted">Slots: ${state.slots.join(", ") || "—"}</div>`;
+  // wire remove handlers
+  document.querySelectorAll(".rm-room").forEach(btn=>btn.onclick=e=>{
+    const i=+btn.dataset.i; state.rooms.splice(i,1); saveState(false);
+  });
+  document.querySelectorAll(".rm-batch").forEach(btn=>btn.onclick=e=>{
+    const i=+btn.dataset.i; state.batches.splice(i,1); saveState(false);
+  });
+  document.querySelectorAll(".rm-subject").forEach(btn=>btn.onclick=e=>{
+    const i=+btn.dataset.i; state.subjects.splice(i,1); saveState(false);
+  });
+  document.querySelectorAll(".rm-fac").forEach(btn=>btn.onclick=e=>{
+    const i=+btn.dataset.i; state.faculties.splice(i,1); saveState(false);
+  });
+}
+
+/* ---------- Add items ---------- */
+el("add-room").onclick = ()=>{
+  const name = el("room-name").value.trim();
+  const cap = Number(el("room-cap").value) || 0;
+  const type = el("room-type").value;
+  if(!name||cap<=0){ alert("Enter valid room name and capacity"); return; }
+  state.rooms.push({id:uid(),name,capacity:cap,type});
+  el("room-name").value=""; el("room-cap").value="";
+  saveState();
+}
+el("add-batch").onclick = ()=>{
+  const name = el("batch-name").value.trim();
+  const size = Number(el("batch-size").value) || 0;
+  if(!name||size<=0){ alert("Enter valid batch and size"); return; }
+  state.batches.push({id:uid(),name,size});
+  el("batch-name").value=""; el("batch-size").value="";
+  saveState();
+}
+el("add-subject").onclick = ()=>{
+  const code = el("subject-code").value.trim();
+  const name = el("subject-name").value.trim();
+  const per = Number(el("subject-per-week").value) || 1;
+  if(!code||!name){ alert("Enter subject code & name"); return; }
+  state.subjects.push({id:uid(),code,name,perWeek:per});
+  el("subject-code").value=""; el("subject-name").value=""; el("subject-per-week").value=3;
+  saveState();
+}
+el("add-faculty").onclick = ()=>{
+  const name = el("faculty-name").value.trim();
+  const subjtxt = el("faculty-subjects").value.trim();
+  const max = Number(el("faculty-max").value) || 4;
+  const leaves = Number(el("faculty-leaves").value) || 0;
+  if(!name){ alert("Enter faculty name"); return; }
+  const subjects = subjtxt ? subjtxt.split(",").map(s=>s.trim()).filter(Boolean) : [];
+  state.faculties.push({id:uid(),name,subjects,maxPerDay:max,leaves});
+  el("faculty-name").value=""; el("faculty-subjects").value=""; el("faculty-max").value=""; el("faculty-leaves").value="";
+  saveState();
+}
+el("set-slots").onclick = ()=>{
+  const raw = el("slots-input").value.trim();
+  if(!raw){ alert("Enter slots"); return; }
+  state.slots = raw.split(",").map(s=>s.trim()).filter(Boolean);
+  saveState();
+}
+
+/* ---------- load sample data ---------- */
+el("load-sample").onclick = ()=>{
+  state.rooms = [{id:"R1",name:"R1",capacity:60,type:"lecture"},{id:"LabA",name:"Lab A",capacity:30,type:"lab"}];
+  state.batches = [{id:"B1",name:"B1 (CSE III)",size:55},{id:"B2",name:"B2 (PHY II)",size:28}];
+  state.subjects = [{id:"S1",code:"MATH101",name:"Mathematics",perWeek:3},{id:"S2",code:"PHYS101",name:"Physics",perWeek:2},{id:"S3",code:"CS101",name:"Computer Science",perWeek:3}];
+  state.faculties = [{id:"F1",name:"Prof A",subjects:["MATH101"],maxPerDay:3,leaves:1},{id:"F2",name:"Prof B",subjects:["PHYS101"],maxPerDay:3,leaves:2},{id:"F3",name:"Prof C",subjects:["CS101"],maxPerDay:3,leaves:0}];
+  state.slots = ["Mon-9AM","Mon-11AM","Tue-9AM","Tue-11AM","Wed-9AM","Wed-11AM"];
+  state.constraints = {maxClassesPerDay:6,fixedSlots: [{subject:"MATH101",slot:"Mon-9AM"}]};
+  saveState();
+}
+
+/* ---------- Save / Import ---------- */
+el("save-data").onclick = ()=> saveState();
+el("import-json").onclick = ()=> el("file-input").click();
+el("file-input").onchange = (ev)=>{
+  const f = ev.target.files[0]; if(!f) return;
+  const reader = new FileReader();
+  reader.onload = ()=> {
+    try {
+      const parsed = JSON.parse(reader.result);
+      state = {...state,...parsed};
+      saveState(); refreshLists();
+      alert("Imported");
+    } catch(e){ alert("Invalid JSON"); }
+  };
+  reader.readAsText(f);
+}
+
+/* ---------- Export all JSON ---------- */
+el("export-all").onclick = ()=>{
+  const blob = new Blob([JSON.stringify(state,null,2)],{type:"application/json"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a"); a.href=url; a.download="timetable_inputs.json"; a.click();
+}
+
+/* ---------- Generator (simple heuristic) ---------- */
+function attemptGenerate(strategy="greedy"){
+  // returns one option {option,score,timetable:[]}
+  // Basic heuristic: for each subject instance (perWeek times) assign next available slot/room/faculty respecting constraints
+  const slots = [...state.slots];
+  if(slots.length===0) return {option:1,score:0,timetable:[]};
+  // Build maps to check conflicts
+  const roomBusy = {}; const facultyBusy = {}; const batchBusy = {};
+  const resultEntries = [];
+  // Build list of subject instances
+  let instances = [];
+  state.subjects.forEach(s=>{
+    for(let i=0;i<s.perWeek;i++){
+      instances.push({subjectCode:s.code,subjectName:s.name});
+    }
+  });
+  if(strategy==="shuffle") instances = instances.sort(()=>Math.random()-0.5);
+
+  // simple priority: fixed slots for subject if present
+  const fixed = (state.constraints && state.constraints.fixedSlots) ? state.constraints.fixedSlots.slice() : [];
+
+  function canAssign(slot, room, faculty, batchId){
+    if(room.capacity < (batchId ? (state.batches.find(b=>b.id===batchId)||{size:0}).size : 0)) return false;
+    if(roomBusy[slot] && roomBusy[slot].includes(room.id)) return false;
+    if(facultyBusy[slot] && facultyBusy[slot].includes(faculty.id)) return false;
+    if(batchBusy[slot] && batchBusy[slot].includes(batchId)) return false;
+    return true;
+  }
+
+  // helper to pick a batch for a subject: naive - pick batch with students who need subject (we don't model that deeply here)
+  // We will assign to first batch by default
+  const defaultBatchId = state.batches.length ? state.batches[0].id : null;
+
+  // iterate instances and assign
+  for(const inst of instances){
+    // if fixed slot exists for this subject, use it first
+    const fslot = fixed.find(f=>f.subject===inst.subjectCode);
+    let assigned=false;
+    const trySlots = fslot ? [fslot.slot, ...slots] : slots;
+    for(const slot of trySlots){
+      for(const room of state.rooms){
+        // room type check: if subject name contains 'Lab' or code maps to lab? naive: skip lab rooms unless subject has 'lab' token
+        const subjectIsLab = /lab/i.test(inst.subjectName);
+        if(subjectIsLab && room.type !== "lab") continue;
+        // choose faculty who can teach this subject
+        const candidateFac = state.faculties.find(f=> f.subjects && f.subjects.includes(inst.subjectCode)) || state.faculties.find(_=>true);
+        if(!candidateFac) continue;
+        // choose batch (naive pick)
+        const batch = state.batches[0];
+        if(!batch) continue;
+        // check capacity
+        if(room.capacity < batch.size) continue;
+        // check conflicts
+        if(!canAssign(slot, room, candidateFac, batch.id)) continue;
+        // assign
+        roomBusy[slot] = roomBusy[slot] || []; roomBusy[slot].push(room.id);
+        facultyBusy[slot] = facultyBusy[slot] || []; facultyBusy[slot].push(candidateFac.id);
+        batchBusy[slot] = batchBusy[slot] || []; batchBusy[slot].push(batch.id);
+        resultEntries.push({subject:inst.subjectName,code:inst.subjectCode,slot,batch:batch.name,room:room.name,faculty:candidateFac.name});
+        assigned=true; break;
+      }
+      if(assigned) break;
+    }
+    if(!assigned){
+      // couldn't assign - push as unassigned entry
+      resultEntries.push({subject:inst.subjectName,code:inst.subjectCode,slot:"UNASSIGNED",batch:defaultBatchId?state.batches.find(b=>b.id===defaultBatchId).name:"-",room:"-",faculty:"-"});
+    }
+  }
+
+  // simple score: number assigned / total * 100
+  const assignedCount = resultEntries.filter(r=>r.slot!=="UNASSIGNED").length;
+  const score = Math.round((assignedCount / resultEntries.length) * 100);
+  return {option: (strategy==="greedy"?1:2),score,timetable:resultEntries};
+}
+
+el("generate").onclick = async ()=>{
+  el("status").innerHTML = `<div class="muted">Generating...</div>`;
+  // basic validation
+  if(state.rooms.length===0 || state.batches.length===0 || state.subjects.length===0 || state.faculties.length===0 || state.slots.length===0){
+    alert("Please add Rooms, Batches, Subjects, Faculties and Slots first (or load sample).");
+    el("status").innerHTML = "";
+    return;
+  }
+  const strat = el("strategy").value;
+  // Try local generator first (mock). In production, call backend solver.
+  const options = [];
+  if(strat==="greedy" || strat==="shuffle"){
+    options.push(attemptGenerate("greedy"));
+    options.push(attemptGenerate("shuffle"));
+  } else {
+    options.push(attemptGenerate("greedy"));
+  }
+  renderPreview(options);
+  el("status").innerHTML = `<div class="muted">Generated ${options.length} option(s). You can export or compare.</div>`;
+}
+
+/* ---------- Render preview ---------- */
+function renderPreview(options){
+  const p = el("preview"); p.innerHTML = "";
+  options.forEach(opt=>{
+    const card = document.createElement("div"); card.className="tt-card";
+    const title = document.createElement("div"); title.style.display="flex"; title.style.justifyContent="space-between"; title.style.alignItems="center";
+    title.innerHTML = `<div><strong>Option ${opt.option}</strong></div><div class="muted">Score: ${opt.score}</div>`;
+    card.appendChild(title);
+
+    const tbl = document.createElement("table");
+    const thead = document.createElement("thead");
+    thead.innerHTML = `<tr class="small"><th>Subject</th><th>Slot</th><th>Batch</th><th>Room</th><th>Faculty</th></tr>`;
+    tbl.appendChild(thead);
+    const tbody = document.createElement("tbody");
+    opt.timetable.forEach(row=>{
+      const tr = document.createElement("tr");
+      const color = subjectColor(row.code || row.subject || "");
+      tr.innerHTML = `<td><span class="chip" style="background:${color}">${row.code || ''}</span> ${row.subject || ''}</td>
+        <td>${row.slot}</td>
+        <td>${row.batch||''}</td>
+        <td>${row.room||''}</td>
+        <td>${row.faculty||''}</td>`;
+      tbody.appendChild(tr);
+    });
+    tbl.appendChild(tbody);
+    card.appendChild(tbl);
+
+    // actions
+    const actions = document.createElement("div"); actions.style.marginTop="8px";
+    const btnExport = document.createElement("button"); btnExport.className="btn alt"; btnExport.textContent="Export Option";
+    btnExport.onclick = ()=> {
+      const blob = new Blob([JSON.stringify(opt,null,2)],{type:"application/json"});
+      const url = URL.createObjectURL(blob); const a=document.createElement("a"); a.href=url; a.download=`timetable_option_${opt.option}.json`; a.click();
+    };
+    actions.appendChild(btnExport);
+    card.appendChild(actions);
+
+    p.appendChild(card);
+  });
+}
+
+/* ---------- Export generated timetable (latest preview) ---------- */
+el("export-timetable").onclick = ()=>{
+  const cards = document.querySelectorAll(".tt-card");
+  if(cards.length===0){ alert("No timetable to export. Generate first."); return; }
+  // collect displayed options from preview (we stored nothing global, so simply regenerate quick)
+  // For simplicity we call attemptGenerate for both strategies and export as bundle
+  const bundle = {generatedAt:(new Date()).toISOString(), options:[attemptGenerate("greedy"), attemptGenerate("shuffle")]};
+  const blob = new Blob([JSON.stringify(bundle,null,2)],{type:"application/json"});
+  const url = URL.createObjectURL(blob); const a=document.createElement("a"); a.href=url; a.download="timetables_bundle.json"; a.click();
+}
+
+/* ---------- Clear storage ---------- */
+el("clear-storage").onclick = ()=>{
+  if(confirm("Clear saved inputs and preview?")){ localStorage.removeItem(stateKey); state={rooms:[],batches:[],subjects:[],faculties:[],slots:[],constraints:{}}; refreshLists(); el("preview").innerHTML=""; el("status").innerHTML=""; alert("Cleared"); }
+}
+
+/* ---------- Mock backend fallback (if you later integrate server) ---------- */
+/* In production you would call your solver API here. For this preview we run local generator. */
+
+loadState();
+refreshLists();
+</script>
+</body>
+</html>
